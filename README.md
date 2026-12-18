@@ -1,10 +1,29 @@
 # Weed identification with DINOv2
 
-**10 species · 162 of 164 test images classified correctly · 98.78% accuracy**
+**Individual project · PyTorch · 10 species · 98.77% after excluding exact cross-split duplicates**
 
-How much can a plant classifier learn when the vision backbone stays frozen? This project uses Meta's pretrained DINOv2 ViT-B/14 to extract visual features and trains a lightweight classification head in PyTorch.
+How much can a plant classifier learn when the vision backbone stays frozen? I used Meta's pretrained DINOv2 ViT-B/14 to extract visual features and trained a multi-head attention pooling classifier.
+
+```mermaid
+flowchart LR
+  A[Plant image] --> B[Frozen ViT-B/14]
+  B --> C[Attention pooling]
+  C --> D[Classification head]
+  D --> E[10 species]
+```
 
 [Training script](train_dinov2_stage1.py) · [Inference notebook](infer_dinov2.ipynb) · [Test report](output_stage1/test_results.txt) · [Image-level predictions](predictions.csv)
+
+## Checking the split
+
+| Evaluation on saved predictions | Correct | Accuracy |
+| --- | ---: | ---: |
+| Original test directory | 162 / 164 | 98.78% |
+| Excluding byte-identical images in train_val | 160 / 162 | 98.77% |
+
+Of the 164 test images, `Goosegrass_Mod_81.jpg` and `Nutsedge_Mod_153.jpg` also appear under different names in the 3,579 training and validation files. Both were classified correctly. The second row rescores the archived predictions without retraining. Exact matching cannot rule out near duplicates or photos of the same plant.
+
+Run `python audit_split.py` after checkout to [verify file hashes and rescore](audit_split.py) using only the Python standard library.
 
 ## Where the model struggled
 
@@ -23,9 +42,11 @@ The table follows the root predictions file and the saved test report. A [separa
 
 ## Experiment design
 
-- **Split** — The training script reserves 20% of `data/train_val` for stratified validation by default. The test images live in `data/test`.
+- **Split** — Training uses random resized crops, horizontal and vertical flips, and color jitter. Validation and test images use the same deterministic transform. The training script reserves 20% of `data/train_val` for stratified validation by default. The test images live in `data/test`.
 - **Model** — Compare linear, multilayer perceptron and attention pooling heads while keeping the backbone frozen. Attention pooling is the default.
 - **Evaluation** — Inspect the [training log](output_stage1/training_log.csv) and per-class results. With only 12–20 test images per class, one error can shift recall considerably. A useful next test would hold out entire collection sites.
+
+![Training and validation curves](output_stage1/figures/training_curves.png)
 
 ## Run inference
 
@@ -36,7 +57,7 @@ git lfs install
 git clone https://github.com/yammysuesue/vit.git
 cd vit
 git lfs pull
-python -m pip install numpy pillow scikit-learn
+python -m pip install -r requirements.txt
 python infer_dinov2.py --input data/test --has_labels --num_workers 0 --save_csv local_predictions.csv
 ```
 
